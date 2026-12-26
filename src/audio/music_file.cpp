@@ -6,6 +6,7 @@
 #include "audio/music_file.hpp"
 
 #include "audio/mp4_aac.hpp"
+#include "third_party/stb/vorbis.h"
 
 #include <algorithm>
 #include <cmath>
@@ -350,6 +351,26 @@ bool read_wav(const unsigned char *data, std::size_t size, Sink &sink, std::stri
     return false;
 }
 
+bool read_vorbis(const unsigned char *data, std::size_t size, Sink &sink, std::string &error)
+{
+    int code = 0;
+    stb_vorbis *vorbis = stb_vorbis_open_memory(data, static_cast<int>(size), &code, nullptr);
+    if (vorbis == nullptr)
+    {
+        error = "not Ogg Vorbis audio"; // Opus, most likely
+        return false;
+    }
+    const int rate = static_cast<int>(stb_vorbis_get_info(vorbis).sample_rate);
+    std::vector<float> piece(kPiece * 2);
+    int got = 0;
+    while ((got = stb_vorbis_get_samples_float_interleaved(vorbis, 2, piece.data(),
+                                                           static_cast<int>(piece.size()))) > 0)
+        if (!sink.add(piece.data(), static_cast<std::size_t>(got), 2, rate))
+            break;
+    stb_vorbis_close(vorbis);
+    return true;
+}
+
 bool read_mp4(const unsigned char *data, std::size_t size, Sink &sink, std::string &error)
 {
     aac::Mp4Stream stream;
@@ -386,6 +407,8 @@ bool read(const unsigned char *data, std::size_t size, double max_seconds, ClipB
     bool ok = true;
     if (starts_with(data, size, 0, "RIFF") && starts_with(data, size, 8, "WAVE"))
         ok = read_wav(data, size, sink, error);
+    else if (starts_with(data, size, 0, "OggS"))
+        ok = read_vorbis(data, size, sink, error);
     else if (starts_with(data, size, 4, "ftyp"))
         ok = read_mp4(data, size, sink, error);
     else

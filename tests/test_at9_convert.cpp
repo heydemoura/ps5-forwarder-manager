@@ -22,6 +22,12 @@
 #include <string>
 #include <vector>
 
+// stb_vorbis does not free everything when a damaged header makes it give up.
+extern "C" const char *__lsan_default_suppressions()
+{
+    return "leak:start_decoder\n";
+}
+
 // The largest piece of memory asked for at once.
 static std::atomic<std::size_t> g_largest{0};
 
@@ -178,6 +184,7 @@ void test_every_format()
 {
     check_tone("tone440_frag.m4a", read_file("tests/fixtures/tone440_frag.m4a"), 3.0);
     check_tone("tone440_plain.m4a", read_file("tests/fixtures/tone440_plain.m4a"), 1.0);
+    check_tone("tone440.ogg", read_file("tests/fixtures/tone440.ogg"), 1.0);
     check_tone("48000/2/16", make_wav(48000, 2, 16, false, 1.0), 1.0);
     check_tone("44100/1/24", make_wav(44100, 1, 24, false, 1.0), 1.0);
     check_tone("96000/2/32f", make_wav(96000, 2, 32, true, 1.0), 1.0);
@@ -214,7 +221,7 @@ void test_long_file_is_cut()
 
 void test_cut_files_give_their_start()
 {
-    for (const char *name : {"tone440_frag.m4a"})
+    for (const char *name : {"tone440_frag.m4a", "tone440.ogg"})
     {
         std::vector<unsigned char> file = read_file(std::string("tests/fixtures/") + name);
         file.resize(file.size() * 2 / 3);
@@ -234,7 +241,7 @@ void test_refuses_what_it_cannot_read()
     files.emplace_back(page.begin(), page.end());
     files.push_back(make_wav(48000, 2, 16, false, 0.0));
     files.push_back(make_wav(44101, 2, 16, false, 0.1)); // no such rate
-    for (const char *name : {"tone440_plain.m4a"})
+    for (const char *name : {"tone440_plain.m4a", "tone440.ogg"})
     {
         std::vector<unsigned char> start = read_file(std::string("tests/fixtures/") + name);
         start.resize(40);
@@ -262,11 +269,36 @@ void test_clip_buffer()
     CHECK(!clip.reserve(std::size_t{1} << 60) && clip.size() == 0);
 }
 
+// A Vorbis header that promises more comments than it holds must not make the
+// decoder free pointers that it never set.
+void test_missing_vorbis_comments()
+{
+    const std::vector<unsigned char> good = read_file("tests/fixtures/tone440.ogg");
+    const std::string mark = "\x03vorbis";
+    const auto header = std::search(good.begin(), good.end(), mark.begin(), mark.end());
+    CHECK(good.end() - header > 4096);
+    if (good.end() - header <= 4096)
+        return;
+    // After the mark: the vendor's length and name, then how many comments.
+    const std::size_t vendor = static_cast<std::size_t>(header - good.begin()) + mark.size();
+    const std::size_t count = vendor + 4 + good[vendor];
+    for (const int high : {0x00, 0x20, 0x7f})
+    {
+        std::vector<unsigned char> bad = good;
+        bad[count] = 0xff;
+        bad[count + 3] = static_cast<unsigned char>(high);
+        fwd::ClipBuffer pcm;
+        std::string error;
+        CHECK(!fwd::music_file::read(bad.data(), bad.size(), 85.0, pcm, error));
+        CHECK(pcm.size() == 0 && !error.empty());
+    }
+}
+
 // Damaged files must fail or give something, never crash (run with ASan).
 void test_damaged_files()
 {
     std::uint32_t state = 1;
-    for (const char *name : {"tone440_frag.m4a", "tone440_plain.m4a"})
+    for (const char *name : {"tone440_frag.m4a", "tone440_plain.m4a", "tone440.ogg"})
     {
         const std::vector<unsigned char> good = read_file(std::string("tests/fixtures/") + name);
         for (int round = 0; round < 20; ++round)
@@ -298,6 +330,7 @@ int main()
     test_long_file_is_cut();
     test_cut_files_give_their_start();
     test_refuses_what_it_cannot_read();
+    test_missing_vorbis_comments();
     test_damaged_files();
     if (failures != 0)
     {

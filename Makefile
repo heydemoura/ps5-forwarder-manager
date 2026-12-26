@@ -270,9 +270,14 @@ test-mp4-aac:
 		$(HOST_TEST_LDFLAGS) -o build/tests/test_mp4_aac && build/tests/test_mp4_aac
 
 # The whole conversion, from each format the file picker offers; it needs
-# FAAD2 as above. A damaged file can ask for more memory than there is, which
-# must fail as malloc does.
+# FAAD2 as above. The vendored decoders are built like LibAtrac9. A damaged
+# file can ask for more memory than there is, which must fail as malloc does.
 test-at9-convert: test-libatrac9
+	@mkdir -p build/tests/decoders
+	@for src in stb/vorbis; do \
+		$(HOST_CC) -std=c11 -O2 -w -g -fsanitize=address -c src/third_party/$$src.c \
+			-o build/tests/decoders/$$(basename $$src).o || exit 1; \
+	done
 	@if [ -n "$(FAAD2_DIR)" ]; then \
 		flags="-I$(FAAD2_DIR)/include"; libs="$(FAAD2_DIR)/build/libfaad.a -lm"; \
 	elif pkg-config --exists faad2 2>/dev/null; then \
@@ -283,7 +288,7 @@ test-at9-convert: test-libatrac9
 	$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -Isrc $$flags -g -fsanitize=address,undefined \
 		-fno-sanitize-recover=all tests/test_at9_convert.cpp src/net/at9_convert.cpp \
 		src/audio/music_file.cpp src/audio/loudness.cpp src/audio/at9_encode.cpp src/audio/at9.cpp \
-		src/audio/mp4_aac.cpp build/tests/libatrac9/*.o $$libs -pthread \
+		src/audio/mp4_aac.cpp build/tests/libatrac9/*.o build/tests/decoders/*.o $$libs -pthread \
 		$(HOST_TEST_LDFLAGS) -o build/tests/test_at9_convert && \
 	ASAN_OPTIONS=allocator_may_return_null=1 build/tests/test_at9_convert
 
