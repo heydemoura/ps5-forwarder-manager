@@ -129,7 +129,7 @@ opengl:
 	@printf '%s\n' '==> [opengl] Preparing the ps5-opengl SDK link group'
 	@bash tools/prepare-opengl.sh
 
-.PHONY: all app build init doctor test test-deps test-unit test-integration libc deps pacbrew pacbrew-list assets-check format format-check tidy lint check ffpkg ffpfsc packages sandbox-elevation-example sandbox-elevation-ffpfsc update-check-example test-update-check test-rom-name test-settings test-features test-x360-library test-psx-library test-youtube test-at9-trim test-mp4-aac self-update-helper self-update-example test-self-update deploy undeploy clean distclean help
+.PHONY: all app build init doctor test test-deps test-unit test-integration libc deps pacbrew pacbrew-list assets-check format format-check tidy lint check ffpkg ffpfsc packages sandbox-elevation-example sandbox-elevation-ffpfsc update-check-example test-update-check test-rom-name test-settings test-features test-x360-library test-psx-library test-youtube test-at9-trim test-at9-encode test-mp4-aac self-update-helper self-update-example test-self-update deploy undeploy clean distclean help
 
 all: app
 build: app
@@ -142,7 +142,7 @@ doctor:
 	@printf '%s\n' '==> [doctor] Checking the Linux/WSL host without changing it'
 	@bash tools/doctor.sh
 
-test: test-unit test-integration test-elevation test-update-check test-self-update test-rom-name test-settings test-features test-x360-library test-psx-library test-eden-library test-youtube test-at9-trim test-mp4-aac
+test: test-unit test-integration test-elevation test-update-check test-self-update test-rom-name test-settings test-features test-x360-library test-psx-library test-eden-library test-youtube test-at9-trim test-at9-encode test-mp4-aac
 
 .PHONY: app-assets
 # Rebuild the app's own sce_sys presentation assets (icon0.png, pic0.dds,
@@ -230,17 +230,27 @@ test-youtube:
 	@build/tests/test_youtube
 
 # at9.cpp links the vendored LibAtrac9 decoder; its C sources are built
-# without the strict test flags (third-party code).
-test-at9-trim:
+# without the strict test flags or UBSan (third-party code: it shifts by a
+# word's width, which x86 gives the result it wants for).
+.PHONY: test-libatrac9
+test-libatrac9:
 	@mkdir -p build/tests/libatrac9
 	@for src in src/third_party/libatrac9/*.c; do \
-		$(HOST_CC) -std=c11 -O2 -g -fsanitize=address,undefined -c $$src \
+		$(HOST_CC) -std=c11 -O2 -g -fsanitize=address -c $$src \
 			-o build/tests/libatrac9/$$(basename $$src .c).o || exit 1; \
 	done
+
+test-at9-trim: test-libatrac9
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -Isrc -g -fsanitize=address,undefined -fno-sanitize-recover=all \
 		tests/test_at9_trim.cpp src/audio/at9.cpp build/tests/libatrac9/*.o $(HOST_TEST_LDFLAGS) \
 		-o build/tests/test_at9_trim
 	@build/tests/test_at9_trim
+
+test-at9-encode: test-libatrac9
+	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -Isrc -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+		tests/test_at9_encode.cpp src/audio/at9_encode.cpp src/audio/at9.cpp \
+		build/tests/libatrac9/*.o -pthread $(HOST_TEST_LDFLAGS) -o build/tests/test_at9_encode
+	@build/tests/test_at9_encode
 
 # The AAC decoder test needs FAAD2 on the host: pkg-config faad2, or
 # FAAD2_DIR=<a faad2 source tree built with cmake into build/>. Without
