@@ -77,6 +77,7 @@ using Sink = std::function<void(const unsigned char *data, std::size_t size)>;
 
 // Download the start of a video's best AAC audio stream to memory: enough
 // for `seconds` of audio at the stream's bitrate, never more than max_bytes.
+// It is less when YouTube refuses the rest after a good start (50 s or more).
 // filename receives a name with the right extension (<id>.m4a). When cancel
 // becomes true the download stops early and fails with "cancelled".
 Result download_audio(const std::string &video_id, double seconds, std::size_t max_bytes,
