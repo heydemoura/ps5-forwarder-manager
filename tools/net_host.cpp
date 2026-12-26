@@ -23,5 +23,4 @@ Response get(const std::string&url,const std::string&bearer,long){
   else {r.status=0;r.error=curl_easy_strerror(c);}
   if(h)curl_slist_free_all(h); curl_easy_cleanup(e); return r;
 }
-Response post_file(const std::string&,const std::string&,const std::string&,const std::vector<unsigned char>&,long){Response r;return r;}
 }
