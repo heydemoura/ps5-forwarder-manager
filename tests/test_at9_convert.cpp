@@ -184,6 +184,7 @@ void test_every_format()
 {
     check_tone("tone440_frag.m4a", read_file("tests/fixtures/tone440_frag.m4a"), 3.0);
     check_tone("tone440_plain.m4a", read_file("tests/fixtures/tone440_plain.m4a"), 1.0);
+    check_tone("tone440.mp3", read_file("tests/fixtures/tone440.mp3"), 1.0);
     check_tone("tone440.ogg", read_file("tests/fixtures/tone440.ogg"), 1.0);
     check_tone("48000/2/16", make_wav(48000, 2, 16, false, 1.0), 1.0);
     check_tone("44100/1/24", make_wav(44100, 1, 24, false, 1.0), 1.0);
@@ -221,7 +222,7 @@ void test_long_file_is_cut()
 
 void test_cut_files_give_their_start()
 {
-    for (const char *name : {"tone440_frag.m4a", "tone440.ogg"})
+    for (const char *name : {"tone440_frag.m4a", "tone440.mp3", "tone440.ogg"})
     {
         std::vector<unsigned char> file = read_file(std::string("tests/fixtures/") + name);
         file.resize(file.size() * 2 / 3);
@@ -298,7 +299,7 @@ void test_missing_vorbis_comments()
 void test_damaged_files()
 {
     std::uint32_t state = 1;
-    for (const char *name : {"tone440_frag.m4a", "tone440_plain.m4a", "tone440.ogg"})
+    for (const char *name : {"tone440_frag.m4a", "tone440_plain.m4a", "tone440.mp3", "tone440.ogg"})
     {
         const std::vector<unsigned char> good = read_file(std::string("tests/fixtures/") + name);
         for (int round = 0; round < 20; ++round)

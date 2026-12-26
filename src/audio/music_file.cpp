@@ -6,12 +6,14 @@
 #include "audio/music_file.hpp"
 
 #include "audio/mp4_aac.hpp"
+#include "third_party/minimp3/mp3.h"
 #include "third_party/stb/vorbis.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <numeric>
 #include <vector>
 
@@ -391,6 +393,38 @@ bool read_mp4(const unsigned char *data, std::size_t size, Sink &sink, std::stri
     return ok;
 }
 
+void read_mp3(const unsigned char *data, std::size_t size, Sink &sink)
+{
+    auto decoder = std::make_unique<mp3dec_t>();
+    mp3dec_init(decoder.get());
+    std::vector<float> piece(MINIMP3_MAX_SAMPLES_PER_FRAME);
+    while (size > 0)
+    {
+        mp3dec_frame_info_t info{};
+        const int window = static_cast<int>(std::min<std::size_t>(size, 1u << 16));
+        const int frames = mp3dec_decode_frame(decoder.get(), data, window, piece.data(), &info);
+        if (info.frame_bytes <= 0)
+            break; // no more frames
+        data += info.frame_bytes;
+        size -= static_cast<std::size_t>(info.frame_bytes);
+        if (frames > 0 &&
+            !sink.add(piece.data(), static_cast<std::size_t>(frames), info.channels, info.hz))
+            break;
+    }
+}
+
+// The size of an ID3v2 tag at the start: its cover art can look like audio.
+std::size_t id3_size(const unsigned char *data, std::size_t size)
+{
+    if (size < 10 || !starts_with(data, size, 0, "ID3"))
+        return 0;
+    std::size_t length = 0;
+    for (int i = 6; i < 10; ++i)
+        length = length << 7 | (data[i] & 0x7f);
+    length += (data[5] & 0x10) != 0 ? 20 : 10; // header, and footer if there is one
+    return std::min(length, size);
+}
+
 } // namespace
 
 bool read(const unsigned char *data, std::size_t size, double max_seconds, ClipBuffer &pcm,
@@ -403,6 +437,9 @@ bool read(const unsigned char *data, std::size_t size, double max_seconds, ClipB
         error = "not enough memory";
         return false;
     }
+    const std::size_t tag = id3_size(data, size);
+    data += tag;
+    size -= tag;
     Sink sink(pcm, max_frames);
     bool ok = true;
     if (starts_with(data, size, 0, "RIFF") && starts_with(data, size, 8, "WAVE"))
@@ -412,10 +449,7 @@ bool read(const unsigned char *data, std::size_t size, double max_seconds, ClipB
     else if (starts_with(data, size, 4, "ftyp"))
         ok = read_mp4(data, size, sink, error);
     else
-    {
-        error = "unsupported audio format";
-        ok = false;
-    }
+        read_mp3(data, size, sink);
     if (ok && !sink.error().empty())
     {
         error = sink.error();
