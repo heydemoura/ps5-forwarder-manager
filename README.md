@@ -21,8 +21,9 @@ The screenshots use demo forwarders for freeware and open-source games.
 - Lists the forwarders already in `/data/homebrew` and lets you edit or delete them.
 - Creates a new forwarder: display name, target app, title ID, ROM file, an
   `--exit-after-game` flag, and launch arguments.
-- Picks the ROM (and optional `.at9` music) with a built-in file browser over
-  the console filesystem.
+- Picks the ROM (and optional music) with a built-in file browser over the
+  console filesystem. The music can be a ready `.at9`, or an MP3, WAV, OGG,
+  FLAC or M4A file, which is converted to ATRAC9 on the console.
 - Makes tiles for Nintendo Switch games played with
   [ProsperoEden](https://github.com/Swordpdf/ProsperoEden): pick a game with its
   cached title and cover, which also becomes the tile icon. Reads `game_files`
