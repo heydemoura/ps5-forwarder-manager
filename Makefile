@@ -274,7 +274,7 @@ test-mp4-aac:
 # file can ask for more memory than there is, which must fail as malloc does.
 test-at9-convert: test-libatrac9
 	@mkdir -p build/tests/decoders
-	@for src in minimp3/mp3 stb/vorbis; do \
+	@for src in minimp3/mp3 dr_libs/flac stb/vorbis; do \
 		$(HOST_CC) -std=c11 -O2 -w -g -fsanitize=address -c src/third_party/$$src.c \
 			-o build/tests/decoders/$$(basename $$src).o || exit 1; \
 	done

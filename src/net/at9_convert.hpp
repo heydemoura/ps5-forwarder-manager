@@ -23,8 +23,8 @@ constexpr std::size_t kAt9UploadLimit = 2000000;
 // 85 s of a CD-quality WAV fit; of a larger file only the start is used.
 constexpr std::size_t kAt9SourceLimit = 16u << 20;
 
-// Converts the first 85 s of an MP3, Ogg Vorbis, WAV or M4A (AAC) file to
-// ATRAC9. The format is told from the content; filename is not used. On
+// Converts the first 85 s of an MP3, FLAC, Ogg Vorbis, WAV or M4A (AAC) file
+// to ATRAC9. The format is told from the content; filename is not used. On
 // success fills at9 and returns true; otherwise sets error.
 bool convert_to_at9(const std::vector<unsigned char> &audio, const std::string &filename,
                     std::vector<unsigned char> &at9, std::string &error);

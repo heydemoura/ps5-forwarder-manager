@@ -6,6 +6,7 @@
 #include "audio/music_file.hpp"
 
 #include "audio/mp4_aac.hpp"
+#include "third_party/dr_libs/flac.h"
 #include "third_party/minimp3/mp3.h"
 #include "third_party/stb/vorbis.h"
 
@@ -353,6 +354,24 @@ bool read_wav(const unsigned char *data, std::size_t size, Sink &sink, std::stri
     return false;
 }
 
+bool read_flac(const unsigned char *data, std::size_t size, Sink &sink, std::string &error)
+{
+    drflac *flac = drflac_open_memory(data, size, nullptr);
+    if (flac == nullptr)
+    {
+        error = "damaged FLAC file";
+        return false;
+    }
+    std::vector<float> piece(kPiece * flac->channels);
+    std::uint64_t got = 0;
+    while ((got = drflac_read_pcm_frames_f32(flac, kPiece, piece.data())) > 0)
+        if (!sink.add(piece.data(), static_cast<std::size_t>(got), flac->channels,
+                      static_cast<int>(flac->sampleRate)))
+            break;
+    drflac_close(flac);
+    return true;
+}
+
 bool read_vorbis(const unsigned char *data, std::size_t size, Sink &sink, std::string &error)
 {
     int code = 0;
@@ -444,6 +463,8 @@ bool read(const unsigned char *data, std::size_t size, double max_seconds, ClipB
     bool ok = true;
     if (starts_with(data, size, 0, "RIFF") && starts_with(data, size, 8, "WAVE"))
         ok = read_wav(data, size, sink, error);
+    else if (starts_with(data, size, 0, "fLaC"))
+        ok = read_flac(data, size, sink, error);
     else if (starts_with(data, size, 0, "OggS"))
         ok = read_vorbis(data, size, sink, error);
     else if (starts_with(data, size, 4, "ftyp"))
