@@ -8,6 +8,7 @@
 
 #include "audio/mp4_aac.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -103,6 +104,60 @@ void test_partial_file_decodes_its_start()
     CHECK(seconds > 0.2 && seconds < 1.0);
 }
 
+void test_decodes_a_whole_file()
+{
+    struct Case
+    {
+        const char *path;
+        double seconds;
+    };
+    for (const Case &c : {Case{"tests/fixtures/tone440_frag.m4a", 3.0},
+                          Case{"tests/fixtures/tone440_plain.m4a", 1.0}})
+    {
+        const std::vector<unsigned char> file = read_file(c.path);
+        CHECK(!file.empty());
+        fwd::aac::Mp4Stream stream;
+        std::vector<std::int16_t> pcm;
+        CHECK(stream.decode_file(file.data(), file.size(),
+                                 [&](const std::vector<std::int16_t> &piece)
+                                 {
+                                     pcm.insert(pcm.end(), piece.begin(), piece.end());
+                                     return true;
+                                 }));
+        CHECK(stream.error().empty());
+        CHECK(stream.sample_rate() == 44100 && stream.channels() == 2);
+        CHECK(std::fabs(static_cast<double>(pcm.size()) / 2.0 / 44100.0 - c.seconds) < 0.1);
+        CHECK(std::fabs(pitch(pcm, 2, 44100) - 440.0) < 5.0);
+    }
+}
+
+void test_hands_a_plain_file_over_in_pieces()
+{
+    const std::vector<unsigned char> file = read_file("tests/fixtures/tone440_plain.m4a");
+    std::size_t pieces = 0;
+    std::size_t largest = 0;
+    fwd::aac::Mp4Stream whole;
+    CHECK(whole.decode_file(file.data(), file.size(),
+                            [&](const std::vector<std::int16_t> &piece)
+                            {
+                                ++pieces;
+                                largest = std::max(largest, piece.size());
+                                return true;
+                            }));
+    CHECK(pieces > 1 && largest < 20000); // the whole second is 88200 samples
+
+    // It stops when it is told that there is enough.
+    pieces = 0;
+    fwd::aac::Mp4Stream first;
+    CHECK(first.decode_file(file.data(), file.size(),
+                            [&](const std::vector<std::int16_t> &)
+                            {
+                                ++pieces;
+                                return false;
+                            }));
+    CHECK(pieces == 1);
+}
+
 void test_refuses_what_it_cannot_read()
 {
     fwd::aac::Mp4Stream plain;
@@ -126,6 +181,8 @@ int main()
 {
     test_decodes_in_any_pieces();
     test_partial_file_decodes_its_start();
+    test_decodes_a_whole_file();
+    test_hands_a_plain_file_over_in_pieces();
     test_refuses_what_it_cannot_read();
     if (failures != 0)
     {

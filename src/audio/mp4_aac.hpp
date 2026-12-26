@@ -7,11 +7,13 @@
 // pairs. This reads them incrementally, so playback can start while the rest
 // of the file is still downloading: feed() takes the next bytes of the file,
 // and every AAC frame whose bytes are complete is decoded at once (FAAD2,
-// from PacBrew). Plain (non-fragmented) MP4 is not supported.
+// from PacBrew). A plain MP4 (an .m4a made on a PC) keeps its index apart from
+// the audio, often at the end, so it needs the whole file: decode_file().
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -30,6 +32,14 @@ class Mp4Stream
     // (interleaved signed 16-bit, channels() per frame). False once the file
     // turns out to be unusable; error() then says why.
     bool feed(const unsigned char *data, std::size_t size, std::vector<std::int16_t> &pcm);
+
+    // Gets the audio of a whole file in pieces, as feed() gives it; returns
+    // false when it wants no more.
+    using Sink = std::function<bool(const std::vector<std::int16_t> &pcm)>;
+
+    // Decodes a whole file, fragmented or plain, on a stream not fed before.
+    // A file cut short gives what it holds. False when it is unusable.
+    bool decode_file(const unsigned char *data, std::size_t size, const Sink &sink);
 
     // Known after the first decoded frame (0 before).
     int sample_rate() const
@@ -56,6 +66,8 @@ class Mp4Stream
     bool read_moof(const unsigned char *box, std::size_t size, std::uint64_t at);
     void read_sidx(const unsigned char *box, std::size_t size);
     bool decode(const unsigned char *frame, std::size_t size, std::vector<std::int16_t> &pcm);
+    bool decode_plain(const unsigned char *data, std::size_t size, const unsigned char *moov,
+                      std::size_t moov_size, const Sink &sink);
     bool fail(std::string why);
 
     std::vector<unsigned char> buffer_; // bytes not yet consumed
