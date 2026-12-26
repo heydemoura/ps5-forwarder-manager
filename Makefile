@@ -248,7 +248,7 @@ test-at9-trim: test-libatrac9
 
 test-at9-encode: test-libatrac9
 	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -Isrc -g -fsanitize=address,undefined -fno-sanitize-recover=all \
-		tests/test_at9_encode.cpp src/audio/at9_encode.cpp src/audio/at9.cpp \
+		tests/test_at9_encode.cpp src/audio/at9_encode.cpp src/audio/loudness.cpp src/audio/at9.cpp \
 		build/tests/libatrac9/*.o -pthread $(HOST_TEST_LDFLAGS) -o build/tests/test_at9_encode
 	@build/tests/test_at9_encode
 

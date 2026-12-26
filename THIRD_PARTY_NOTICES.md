@@ -19,7 +19,7 @@
 | [ArkSama/PS5-Lapy-JB-Daemon](https://github.com/ArkSama/PS5-Lapy-JB-Daemon) | Original Lapy project and owned-root design |
 | [mpereiraesaa/PS5-Lapy-JB-Daemon](https://github.com/mpereiraesaa/PS5-Lapy-JB-Daemon) | Exact-title one-shot helper and cooperative elevation protocol |
 | [Thealexbarney/LibAtrac9](https://github.com/Thealexbarney/LibAtrac9) | Software ATRAC9 decoder (MIT) vendored in `src/third_party/libatrac9/`, used to play a forwarder's selection music in the edit screen's live preview; the encoder shares its code tables |
-| [BlackBearRevived/ps5-at9-converter](https://github.com/BlackBearRevived/ps5-at9-converter) | The ATRAC9 encoder (BlackBearReloaded, GPL-3.0-or-later), ported in `src/audio/at9_encode.cpp` |
+| [BlackBearRevived/ps5-at9-converter](https://github.com/BlackBearRevived/ps5-at9-converter) | The ATRAC9 encoder and the loudness step before it (BlackBearReloaded, GPL-3.0-or-later), ported in `src/audio/at9_encode.cpp` and `loudness.cpp` |
 | [elripalda/psgfx](https://github.com/elripalda/psgfx) | C++ version of that encoder (GPL-3.0-or-later), the port's starting point |
 
 ## Native build dependencies

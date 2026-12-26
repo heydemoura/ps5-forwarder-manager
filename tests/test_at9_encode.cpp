@@ -6,6 +6,7 @@
 
 #include "audio/at9.hpp"
 #include "audio/at9_encode.hpp"
+#include "audio/loudness.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -170,6 +171,45 @@ void test_refuses_what_does_not_fit()
     CHECK(!fwd::at9::encode(pcm.data(), 48000, 100, 1, file, error) && !error.empty());
 }
 
+void test_loudness()
+{
+    // BS.1770: a 997 Hz sine at full scale in one channel reads -3.01 LUFS.
+    std::vector<float> sine(48000 * 4, 0.0f);
+    for (std::size_t n = 0; n < sine.size() / 2; ++n)
+        sine[2 * n] = static_cast<float>(std::sin(2 * kPi * 997 * static_cast<double>(n) / 48000));
+    CHECK(std::fabs(fwd::loudness::integrated(sine) + 3.01) < 0.02);
+    CHECK(std::isinf(fwd::loudness::integrated(std::vector<float>(9600, 0.0f))));
+
+    // A quarter-rate sine sampled off its peaks: 3 dB more than its samples.
+    std::vector<float> between(48000);
+    for (std::size_t n = 0; n < between.size() / 2; ++n)
+        between[2 * n] = between[2 * n + 1] =
+            static_cast<float>(0.5 * std::sin(kPi / 2 * static_cast<double>(n) + kPi / 4));
+    CHECK(std::fabs(fwd::loudness::true_peak(between) - 0.5) < 0.02);
+}
+
+void test_prepare_music()
+{
+    std::vector<float> loud = tones(48000 * 3, 0.9);
+    fwd::loudness::prepare_music(loud);
+    CHECK(std::fabs(fwd::loudness::integrated(loud) + 28.0) < 0.1);
+    CHECK(std::fabs(loud.front()) < 1e-4f && std::fabs(loud.back()) < 1e-4f);
+
+    // Quiet noise with far louder clicks: the gain it needs would clip them.
+    std::vector<float> peaky(48000 * 6);
+    std::uint32_t seed = 3;
+    for (float &v : peaky)
+        v = 0.002f * noise(seed);
+    for (std::size_t i = 24000; i < peaky.size(); i += 48000)
+        peaky[i] = 0.9f;
+    fwd::loudness::prepare_music(peaky);
+    CHECK(fwd::loudness::true_peak(peaky) <= std::pow(10.0, -2.0 / 20.0) + 1e-6);
+
+    std::vector<float> silent(9600, 0.0f);
+    fwd::loudness::prepare_music(silent);
+    CHECK(std::all_of(silent.begin(), silent.end(), [](float v) { return v == 0.0f; }));
+}
+
 } // namespace
 
 int main()
@@ -179,6 +219,8 @@ int main()
     test_same_bytes_with_any_thread_count();
     test_hard_signals();
     test_refuses_what_does_not_fit();
+    test_loudness();
+    test_prepare_music();
     if (failures != 0)
     {
         std::fprintf(stderr, "test_at9_encode: %d failure(s)\n", failures);
