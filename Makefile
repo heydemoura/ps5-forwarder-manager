@@ -129,7 +129,7 @@ opengl:
 	@printf '%s\n' '==> [opengl] Preparing the ps5-opengl SDK link group'
 	@bash tools/prepare-opengl.sh
 
-.PHONY: all app build init doctor test test-deps test-unit test-integration libc deps pacbrew pacbrew-list assets-check format format-check tidy lint check ffpkg ffpfsc packages sandbox-elevation-example sandbox-elevation-ffpfsc update-check-example test-update-check test-rom-name test-settings test-features test-x360-library test-psx-library test-youtube test-at9-trim test-at9-encode test-mp4-aac self-update-helper self-update-example test-self-update deploy undeploy clean distclean help
+.PHONY: all app build init doctor test test-deps test-unit test-integration libc deps pacbrew pacbrew-list assets-check format format-check tidy lint check ffpkg ffpfsc packages sandbox-elevation-example sandbox-elevation-ffpfsc update-check-example test-update-check test-rom-name test-settings test-features test-x360-library test-psx-library test-youtube test-at9-trim test-at9-encode test-mp4-aac test-at9-convert self-update-helper self-update-example test-self-update deploy undeploy clean distclean help
 
 all: app
 build: app
@@ -142,7 +142,7 @@ doctor:
 	@printf '%s\n' '==> [doctor] Checking the Linux/WSL host without changing it'
 	@bash tools/doctor.sh
 
-test: test-unit test-integration test-elevation test-update-check test-self-update test-rom-name test-settings test-features test-x360-library test-psx-library test-eden-library test-youtube test-at9-trim test-at9-encode test-mp4-aac
+test: test-unit test-integration test-elevation test-update-check test-self-update test-rom-name test-settings test-features test-x360-library test-psx-library test-eden-library test-youtube test-at9-trim test-at9-encode test-mp4-aac test-at9-convert
 
 .PHONY: app-assets
 # Rebuild the app's own sce_sys presentation assets (icon0.png, pic0.dds,
@@ -268,6 +268,14 @@ test-mp4-aac:
 	$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -Isrc $$flags -g -fsanitize=address,undefined \
 		-fno-sanitize-recover=all tests/test_mp4_aac.cpp src/audio/mp4_aac.cpp $$libs \
 		$(HOST_TEST_LDFLAGS) -o build/tests/test_mp4_aac && build/tests/test_mp4_aac
+
+# Reading a music file as 48 kHz stereo.
+test-at9-convert:
+	@mkdir -p build/tests
+	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -Isrc -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+		tests/test_at9_convert.cpp src/audio/music_file.cpp $(HOST_TEST_LDFLAGS) \
+		-o build/tests/test_at9_convert
+	@build/tests/test_at9_convert
 
 test-rom-name:
 	@mkdir -p build/tests
