@@ -1,11 +1,11 @@
-// ps5fwdgen - Convert audio to ATRAC9 through the forwarder site.
+// ps5fwdgen - Convert audio to ATRAC9 for a forwarder's selection music.
 // Copyright (C) 2026 heydemoura
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The console has no ATRAC9 encoder the app can use, so audio is uploaded to
-// the site's /api/convert-at9 endpoint, as ps5-forwarder.mph.am does. The
-// endpoint takes WAV, MP3, OGG, FLAC and M4A/AAC (not WebM) up to about
-// 2 MiB, and answers with a RIFF ATRAC9 file. Blocking; worker thread only.
+// All of it happens on the console: the file is decoded (audio/music_file.hpp),
+// brought to the level forwarders declare (audio/loudness.hpp) and encoded
+// (audio/at9_encode.hpp). This used to be done by ps5-forwarder.mph.am's
+// /api/convert-at9 endpoint. Blocking; worker thread only.
 #pragma once
 
 #include <cstddef>
@@ -15,12 +15,17 @@
 namespace net
 {
 
-// The largest upload the endpoint accepts, with some room under its limit
-// (2,071,415 bytes converted and 2,136,061 were refused when measured).
+// The most audio worth downloading for a clip (over two minutes of YouTube's
+// 128 kb/s AAC).
 constexpr std::size_t kAt9UploadLimit = 2000000;
 
-// Converts audio (filename's extension tells the format) to ATRAC9. On
-// success fills at9 and returns true; otherwise sets error.
+// The most of a local file worth reading, as the app's whole heap is 128 MiB.
+// 85 s of a CD-quality WAV fit; of a larger file only the start is used.
+constexpr std::size_t kAt9SourceLimit = 16u << 20;
+
+// Converts the first 85 s of a WAV or M4A (AAC) file to ATRAC9. The format is
+// told from the content; filename is not used. On success fills at9 and
+// returns true; otherwise sets error.
 bool convert_to_at9(const std::vector<unsigned char> &audio, const std::string &filename,
                     std::vector<unsigned char> &at9, std::string &error);
 

@@ -52,8 +52,8 @@ export STEAMGRIDDB_API_KEY
 FEATURES ?=
 override APP_DEFINITIONS := $(strip $(addprefix FWD_FEATURE_,$(FEATURES)) $(APP_DEFINITIONS))
 PACBREW_PACKAGES ?=
-# SteamGridDB, YouTube and the online AT9 conversion use libcurl; the
-# theme-music preview decodes YouTube's AAC with FAAD2.
+# SteamGridDB and YouTube use libcurl; the theme-music preview and the AT9
+# conversion decode AAC with FAAD2.
 override PACBREW_PACKAGES := $(strip libcurl faad2 $(filter-out libcurl faad2,$(PACBREW_PACKAGES)))
 PACBREW_INCLUDE_PATHS ?=
 PACBREW_STATIC_ARCHIVES ?=
@@ -269,13 +269,23 @@ test-mp4-aac:
 		-fno-sanitize-recover=all tests/test_mp4_aac.cpp src/audio/mp4_aac.cpp $$libs \
 		$(HOST_TEST_LDFLAGS) -o build/tests/test_mp4_aac && build/tests/test_mp4_aac
 
-# Reading a music file as 48 kHz stereo.
-test-at9-convert:
-	@mkdir -p build/tests
-	@$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -Isrc -g -fsanitize=address,undefined -fno-sanitize-recover=all \
-		tests/test_at9_convert.cpp src/audio/music_file.cpp $(HOST_TEST_LDFLAGS) \
-		-o build/tests/test_at9_convert
-	@build/tests/test_at9_convert
+# The whole conversion, from each format the file picker offers; it needs
+# FAAD2 as above. A damaged file can ask for more memory than there is, which
+# must fail as malloc does.
+test-at9-convert: test-libatrac9
+	@if [ -n "$(FAAD2_DIR)" ]; then \
+		flags="-I$(FAAD2_DIR)/include"; libs="$(FAAD2_DIR)/build/libfaad.a -lm"; \
+	elif pkg-config --exists faad2 2>/dev/null; then \
+		flags="$$(pkg-config --cflags faad2)"; libs="$$(pkg-config --libs faad2)"; \
+	else \
+		echo "test_at9_convert: skipped (no FAAD2 on the host; set FAAD2_DIR)"; exit 0; \
+	fi; \
+	$(HOST_CXX) $(HOST_TEST_CXXFLAGS) -Isrc $$flags -g -fsanitize=address,undefined \
+		-fno-sanitize-recover=all tests/test_at9_convert.cpp src/net/at9_convert.cpp \
+		src/audio/music_file.cpp src/audio/loudness.cpp src/audio/at9_encode.cpp src/audio/at9.cpp \
+		src/audio/mp4_aac.cpp build/tests/libatrac9/*.o $$libs -pthread \
+		$(HOST_TEST_LDFLAGS) -o build/tests/test_at9_convert && \
+	ASAN_OPTIONS=allocator_may_return_null=1 build/tests/test_at9_convert
 
 test-rom-name:
 	@mkdir -p build/tests

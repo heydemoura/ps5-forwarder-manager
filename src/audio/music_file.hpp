@@ -2,7 +2,8 @@
 // Copyright (C) 2026 heydemoura
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Reads WAV. The format is told from the content, not from the file's name.
+// Reads WAV, and AAC in MP4 (FAAD2, see mp4_aac.hpp). The format is told from
+// the content, not from the file's name.
 #pragma once
 
 #include "audio/clip_buffer.hpp"

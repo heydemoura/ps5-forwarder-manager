@@ -5,6 +5,8 @@
 
 #include "audio/music_file.hpp"
 
+#include "audio/mp4_aac.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -348,6 +350,26 @@ bool read_wav(const unsigned char *data, std::size_t size, Sink &sink, std::stri
     return false;
 }
 
+bool read_mp4(const unsigned char *data, std::size_t size, Sink &sink, std::string &error)
+{
+    aac::Mp4Stream stream;
+    std::vector<float> piece;
+    const bool ok = stream.decode_file(
+        data, size,
+        [&](const std::vector<std::int16_t> &pcm)
+        {
+            piece.resize(pcm.size());
+            std::transform(pcm.begin(), pcm.end(), piece.begin(),
+                           [](std::int16_t v) { return static_cast<float>(v) / 32768.0f; });
+            const int channels = stream.channels();
+            return sink.add(piece.data(), pcm.size() / static_cast<std::size_t>(channels), channels,
+                            stream.sample_rate());
+        });
+    if (!ok)
+        error = stream.error();
+    return ok;
+}
+
 } // namespace
 
 bool read(const unsigned char *data, std::size_t size, double max_seconds, ClipBuffer &pcm,
@@ -364,6 +386,8 @@ bool read(const unsigned char *data, std::size_t size, double max_seconds, ClipB
     bool ok = true;
     if (starts_with(data, size, 0, "RIFF") && starts_with(data, size, 8, "WAVE"))
         ok = read_wav(data, size, sink, error);
+    else if (starts_with(data, size, 4, "ftyp"))
+        ok = read_mp4(data, size, sink, error);
     else
     {
         error = "unsupported audio format";
