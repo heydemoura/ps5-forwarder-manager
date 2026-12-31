@@ -83,13 +83,24 @@ after testing.
 - **Edit through the real UI**: opened an existing forwarder, changed its name
   via the prompt, saved; `param.json` titleName updated, icon preserved.
 
+## Theme-music conversion on the console (firmware 14.10, ShadowMountPlus)
+
+- FLAC, M4A, MP3, Ogg Vorbis and WAV files of 95 s, picked in the file browser,
+  were each cut to 85 s, converted and played by the live preview.
+- After streaming nine songs from YouTube in a row, the last one was converted
+  in 3.1 s (2,040,488 bytes, 85 s). The app's heap peaked at 83 MB of its
+  134 MB in the whole session, with no failed allocation.
+- A forwarder saved with a converted song plays it in the PS5 menu.
+
 ## Verified off-console (host + live endpoints)
 
 - **Forwarder format**: generated `param.json` is byte-equal to the site's
   template; `forwarder.json` matches `{target,args}`; DDS background is
   8294548 bytes (same as the console's), icon a valid 512x512 PNG.
-- **Non-AT9 audio conversion**: a WAV POSTed to the site's `/api/convert-at9`
-  returns a valid RIFF/WAVE ATRAC9 file; the app uses the same multipart form.
+- **Non-AT9 audio conversion** (done by the app, with no service): the encoder's
+  files are byte for byte those of psgfx's, for 85 s at 192 kb/s and for 10 s at
+  72, 96, 120, 144, 168 and 192 kb/s. Six clips found through the YouTube search
+  came out as 48 kHz stereo ATRAC9 that FFmpeg decodes, at -28.0 LUFS.
 - **SteamGridDB client, live API**: the real `steamgriddb.cpp` + `json.cpp`
   ran against `https://www.steamgriddb.com/api/v2` and correctly handled the
   responses (request built, `Authorization: Bearer` sent, success/errors

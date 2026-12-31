@@ -40,6 +40,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <memory>
 #include <mutex>
@@ -59,7 +60,9 @@ using hui::gfx::Rect;
 
 extern "C" void glDeleteTextures(int n, const unsigned int *textures);
 
-bool read_whole_file(const std::string &path, std::vector<unsigned char> &out)
+// At most `limit` bytes of it.
+bool read_whole_file(const std::string &path, std::vector<unsigned char> &out,
+                     std::size_t limit = SIZE_MAX)
 {
     std::FILE *file = std::fopen(path.c_str(), "rb");
     if (file == nullptr)
@@ -67,7 +70,7 @@ bool read_whole_file(const std::string &path, std::vector<unsigned char> &out)
     out.clear();
     unsigned char buffer[65536];
     std::size_t got;
-    while ((got = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
+    while (out.size() < limit && (got = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
         out.insert(out.end(), buffer, buffer + got);
     std::fclose(file);
     return !out.empty();
@@ -682,8 +685,9 @@ class EditScreen final : public Screen
                 context, forwarder_.display_name,
                 [self](const std::string &path)
                 {
+                    // Only the first 85 s are used: the start of a long file will do.
                     std::vector<unsigned char> bytes;
-                    if (!read_whole_file(path, bytes))
+                    if (!read_whole_file(path, bytes, net::kAt9SourceLimit))
                         return;
                     const bool is_at9 =
                         path.size() > 4 && path.compare(path.size() - 4, 4, ".at9") == 0;
@@ -695,7 +699,7 @@ class EditScreen final : public Screen
                     }
                     else
                     {
-                        // Non-AT9 audio is converted online, as the site does.
+                        // Any other audio is converted here, on a thread.
                         const std::size_t slash = path.find_last_of('/');
                         self->start_convert(std::move(bytes), slash == std::string::npos
                                                                   ? path
@@ -728,7 +732,7 @@ class EditScreen final : public Screen
         }
     }
 
-    // ---- online AT9 conversion (worker thread) ----------------------------
+    // ---- AT9 conversion (worker thread) ------------------------------------
     void start_convert(std::vector<unsigned char> audio, std::string name)
     {
         join_convert();
@@ -758,7 +762,7 @@ class EditScreen final : public Screen
         std::string name;
         {
             std::lock_guard<std::mutex> lock(self->convert_mutex_);
-            audio = self->convert_in_;
+            audio = std::move(self->convert_in_);
             name = self->convert_name_;
         }
         std::vector<unsigned char> at9;
@@ -1174,7 +1178,7 @@ class EditScreen final : public Screen
 
         // Under the tiles: where the row controls lead.
         hui::ui::paragraph(list, fonts.regular,
-                           converting_ ? "Converting the audio to ATRAC9 online..."
+                           converting_ ? "Converting the audio to ATRAC9..."
                                        : "Pick the icon from a file or SteamGridDB; backgrounds "
                                          "and music are optional and previewed here.",
                            tiles_x, tiles_y + kTileH + 44.0f, 22.0f, kTilePitch * 2.0f + kTileW,
@@ -1232,7 +1236,7 @@ class EditScreen final : public Screen
     bool music_dirty_ = false;      // new music was picked or converted
     bool existing_loaded_ = false;  // an existing forwarder's files were read
 
-    // Online AT9 conversion worker.
+    // AT9 conversion worker.
     bool converting_ = false;
     bool convert_running_ = false;
     std::atomic<bool> convert_done_{false};

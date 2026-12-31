@@ -18,7 +18,11 @@
 | [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) | Directory-style deployment and hardware validation |
 | [ArkSama/PS5-Lapy-JB-Daemon](https://github.com/ArkSama/PS5-Lapy-JB-Daemon) | Original Lapy project and owned-root design |
 | [mpereiraesaa/PS5-Lapy-JB-Daemon](https://github.com/mpereiraesaa/PS5-Lapy-JB-Daemon) | Exact-title one-shot helper and cooperative elevation protocol |
-| [Thealexbarney/LibAtrac9](https://github.com/Thealexbarney/LibAtrac9) | Software ATRAC9 decoder (MIT) vendored in `src/third_party/libatrac9/`, used to play a forwarder's selection music in the edit screen's live preview |
+| [Thealexbarney/LibAtrac9](https://github.com/Thealexbarney/LibAtrac9) | Software ATRAC9 decoder (MIT) vendored in `src/third_party/libatrac9/`, used to play a forwarder's selection music in the edit screen's live preview; the encoder shares its code tables |
+| [BlackBearRevived/ps5-at9-converter](https://github.com/BlackBearRevived/ps5-at9-converter) | The ATRAC9 encoder and the loudness and resampling steps before it (BlackBearReloaded, GPL-3.0-or-later), ported in `src/audio/at9_encode.cpp`, `loudness.cpp` and `music_file.cpp` |
+| [elripalda/psgfx](https://github.com/elripalda/psgfx) | C++ version of that encoder (GPL-3.0-or-later), the port's starting point |
+| [lieff/minimp3](https://github.com/lieff/minimp3) | MP3 decoder (CC0) vendored in `src/third_party/minimp3/`, used to convert selection music |
+| [mackron/dr_libs](https://github.com/mackron/dr_libs) | `dr_flac`, FLAC decoder (public domain or MIT-0) vendored in `src/third_party/dr_libs/`, used to convert selection music |
 
 ## Native build dependencies
 

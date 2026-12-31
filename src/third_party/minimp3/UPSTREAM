@@ -1,0 +1,3 @@
+https://github.com/lieff/minimp3 ea99364f61c14656440e8d77e9c233ccf3124633
+minimp3.h, unmodified (CC0, see LICENSE). Used by src/audio/music_file.cpp to
+read MP3 files for forwarder selection music.

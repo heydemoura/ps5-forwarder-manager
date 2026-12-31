@@ -1,10 +1,13 @@
-// ps5fwdgen - Convert audio to ATRAC9 through the forwarder site.
+// ps5fwdgen - Convert audio to ATRAC9 for a forwarder's selection music.
 // Copyright (C) 2026 heydemoura
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "net/at9_convert.hpp"
 
-#include "net/http.hpp"
+#include "audio/at9.hpp"
+#include "audio/at9_encode.hpp"
+#include "audio/loudness.hpp"
+#include "audio/music_file.hpp"
 
 namespace net
 {
@@ -12,33 +15,20 @@ namespace net
 namespace
 {
 
-constexpr const char *kConvertUrl = "https://ps5-forwarder.mph.am/api/convert-at9";
+// Enough to take a few seconds, and to leave cores for the interface.
+constexpr int kThreads = 4;
 
 } // namespace
 
-bool convert_to_at9(const std::vector<unsigned char> &audio, const std::string &filename,
+bool convert_to_at9(const std::vector<unsigned char> &audio, const std::string & /*filename*/,
                     std::vector<unsigned char> &at9, std::string &error)
 {
-    if (audio.size() > kAt9UploadLimit)
-    {
-        error = "the file is too large to convert (2 MB at most)";
+    fwd::ClipBuffer pcm;
+    if (!fwd::music_file::read(audio.data(), audio.size(), fwd::at9::kMaxMusicSeconds, pcm, error))
         return false;
-    }
-    // The site converts before it answers, which takes a while for a long clip.
-    const Response response = post_file(kConvertUrl, "file", filename, audio, 180000);
-    const bool looks_at9 = response.body.size() > 12 && response.body[0] == 'R' &&
-                           response.body[1] == 'I' && response.body[2] == 'F' &&
-                           response.body[3] == 'F';
-    if (response.status == 200 && looks_at9)
-    {
-        at9 = response.body;
-        return true;
-    }
-    if (response.status == 0)
-        error = response.error.empty() ? "conversion failed" : response.error;
-    else
-        error = "conversion HTTP " + std::to_string(response.status);
-    return false;
+    fwd::loudness::prepare_music(pcm.samples());
+    return fwd::at9::encode(pcm.samples().data(), pcm.size() / 2, fwd::at9::kMusicBitrate, kThreads,
+                            at9, error);
 }
 
 } // namespace net

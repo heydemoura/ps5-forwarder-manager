@@ -135,6 +135,41 @@ bool esds_config(const unsigned char *body, std::size_t size, std::vector<unsign
     return true;
 }
 
+// The first track of a moov with an mp4a entry: its media box, its sample
+// table and that entry.
+bool find_audio(const unsigned char *moov, std::size_t size, Box &mdia, Box &stbl, Box &entry)
+{
+    Box trak;
+    while (next_box(moov, size, trak))
+    {
+        Box minf, stsd;
+        if (!is(trak.type, "trak") || !find_child(trak.body, trak.body_size, "mdia", mdia) ||
+            !find_child(mdia.body, mdia.body_size, "minf", minf) ||
+            !find_child(minf.body, minf.body_size, "stbl", stbl) ||
+            !find_child(stbl.body, stbl.body_size, "stsd", stsd) || stsd.body_size < 8)
+            continue;
+        // stsd: version/flags, entry count, then sample entries.
+        const unsigned char *entries = stsd.body + 8;
+        std::size_t entries_size = stsd.body_size - 8;
+        if (next_box(entries, entries_size, entry) && is(entry.type, "mp4a") &&
+            entry.body_size >= 28)
+            return true;
+    }
+    return false;
+}
+
+// The entries of a table box in stbl; null when it is missing or cut short.
+// `head` bytes come before them, the last four of which are their count.
+const unsigned char *table(const Box &stbl, const char *name, std::size_t head,
+                           std::size_t entry_size, std::uint32_t &count)
+{
+    Box box;
+    if (!find_child(stbl.body, stbl.body_size, name, box) || box.body_size < head)
+        return nullptr;
+    count = be32(box.body + head - 4);
+    return (box.body_size - head) / entry_size >= count ? box.body + head : nullptr;
+}
+
 } // namespace
 
 Mp4Stream::~Mp4Stream()
@@ -270,57 +305,114 @@ bool Mp4Stream::read_moov(const unsigned char *body, std::size_t size)
 {
     // moov > trak > mdia > (mdhd, minf > stbl > stsd > mp4a > esds). The
     // first track with an mp4a entry is the audio.
-    const unsigned char *p = body;
-    std::size_t left = size;
-    Box trak;
-    while (next_box(p, left, trak))
+    Box mdia, stbl, entry, esds, mdhd;
+    if (!find_audio(body, size, mdia, stbl, entry))
+        return fail("no AAC track in the file");
+    if (!find_child(entry.body + 28, entry.body_size - 28, "esds", esds) ||
+        !esds_config(esds.body, esds.body_size, config_))
+        return fail("no AAC decoder config");
+    if (find_child(mdia.body, mdia.body_size, "mdhd", mdhd) && mdhd.body_size >= 24)
     {
-        if (!is(trak.type, "trak"))
-            continue;
-        Box mdia, minf, stbl, stsd, mdhd;
-        if (!find_child(trak.body, trak.body_size, "mdia", mdia) ||
-            !find_child(mdia.body, mdia.body_size, "minf", minf) ||
-            !find_child(minf.body, minf.body_size, "stbl", stbl) ||
-            !find_child(stbl.body, stbl.body_size, "stsd", stsd) || stsd.body_size < 8)
-            continue;
-        // stsd: version/flags, entry count, then sample entries.
-        const unsigned char *entries = stsd.body + 8;
-        std::size_t entries_size = stsd.body_size - 8;
-        Box entry;
-        if (!next_box(entries, entries_size, entry) || !is(entry.type, "mp4a") ||
-            entry.body_size < 28)
-            continue;
-        Box esds;
-        if (!find_child(entry.body + 28, entry.body_size - 28, "esds", esds) ||
-            !esds_config(esds.body, esds.body_size, config_))
-            return fail("no AAC decoder config");
-        if (find_child(mdia.body, mdia.body_size, "mdhd", mdhd) && mdhd.body_size >= 24)
-        {
-            const bool v1 = mdhd.body[0] == 1;
-            timescale_ = be32(mdhd.body + (v1 ? 20 : 12));
-            const std::uint64_t length = v1 ? be64(mdhd.body + 24) : be32(mdhd.body + 16);
-            if (timescale_ > 0)
-                duration_ = static_cast<double>(length) / timescale_;
-        }
-        NeAACDecHandle handle = NeAACDecOpen();
-        if (handle == nullptr)
-            return fail("AAC decoder unavailable");
-        NeAACDecConfigurationPtr settings = NeAACDecGetCurrentConfiguration(handle);
-        settings->outputFormat = FAAD_FMT_16BIT;
-        settings->downMatrix = 1; // more than two channels: down to stereo
-        NeAACDecSetConfiguration(handle, settings);
-        unsigned long rate = 0;
-        unsigned char channels = 0;
-        if (NeAACDecInit2(handle, config_.data(), static_cast<unsigned long>(config_.size()), &rate,
-                          &channels) < 0)
-        {
-            NeAACDecClose(handle);
-            return fail("AAC decoder config refused");
-        }
-        decoder_ = handle;
-        return true;
+        const bool v1 = mdhd.body[0] == 1;
+        timescale_ = be32(mdhd.body + (v1 ? 20 : 12));
+        const std::uint64_t length = v1 ? be64(mdhd.body + 24) : be32(mdhd.body + 16);
+        if (timescale_ > 0)
+            duration_ = static_cast<double>(length) / timescale_;
     }
-    return fail("no AAC track in the file");
+    NeAACDecHandle handle = NeAACDecOpen();
+    if (handle == nullptr)
+        return fail("AAC decoder unavailable");
+    NeAACDecConfigurationPtr settings = NeAACDecGetCurrentConfiguration(handle);
+    settings->outputFormat = FAAD_FMT_16BIT;
+    settings->downMatrix = 1; // more than two channels: down to stereo
+    NeAACDecSetConfiguration(handle, settings);
+    unsigned long rate = 0;
+    unsigned char channels = 0;
+    if (NeAACDecInit2(handle, config_.data(), static_cast<unsigned long>(config_.size()), &rate,
+                      &channels) < 0)
+    {
+        NeAACDecClose(handle);
+        return fail("AAC decoder config refused");
+    }
+    decoder_ = handle;
+    return true;
+}
+
+bool Mp4Stream::decode_file(const unsigned char *data, std::size_t size, const Sink &sink)
+{
+    const unsigned char *p = data;
+    std::size_t left = size;
+    Box moov, fragments;
+    if (find_child(p, left, "moov", moov) &&
+        !find_child(moov.body, moov.body_size, "mvex", fragments))
+        return decode_plain(data, size, moov.body, moov.body_size, sink);
+    std::vector<std::int16_t> pcm;
+    for (std::size_t at = 0; at < size; at += 1u << 16)
+    {
+        pcm.clear();
+        if (!feed(data + at, std::min<std::size_t>(size - at, 1u << 16), pcm))
+            return false;
+        if (!pcm.empty() && !sink(pcm))
+            break;
+    }
+    return decoder_ != nullptr || fail("no audio header in the file");
+}
+
+// Samples (of all channels) handed over at a time when reading a plain file.
+constexpr std::size_t kPieceSamples = 16384;
+
+bool Mp4Stream::decode_plain(const unsigned char *data, std::size_t size, const unsigned char *moov,
+                             std::size_t moov_size, const Sink &sink)
+{
+    Box mdia, stbl, entry;
+    if (!read_moov(moov, moov_size) || !find_audio(moov, moov_size, mdia, stbl, entry))
+        return false;
+    // Each frame's size, the runs of chunks that hold the same number of
+    // frames, and where each chunk starts. (AAC frames differ in size, so the
+    // table's shortcut for equal ones is not read.)
+    std::uint32_t samples = 0;
+    std::uint32_t runs = 0;
+    std::uint32_t chunks = 0;
+    const unsigned char *sizes = table(stbl, "stsz", 12, 4, samples);
+    const unsigned char *per_chunk = table(stbl, "stsc", 8, 12, runs);
+    const unsigned char *starts = table(stbl, "stco", 8, 4, chunks);
+    const bool wide = starts == nullptr;
+    if (wide)
+        starts = table(stbl, "co64", 8, 8, chunks);
+    if (sizes == nullptr || per_chunk == nullptr || starts == nullptr || runs == 0)
+        return fail("bad MP4 index");
+
+    std::vector<std::int16_t> pcm;
+    std::uint32_t sample = 0;
+    std::uint32_t run = 0;
+    for (std::uint32_t chunk = 0; chunk < chunks && sample < samples; ++chunk)
+    {
+        // A run's first chunk (counted from 1), frames per chunk, description.
+        while (run + 1 < runs && be32(per_chunk + std::size_t{run + 1} * 12) <= chunk + 1)
+            ++run;
+        std::uint64_t at =
+            wide ? be64(starts + std::size_t{chunk} * 8) : be32(starts + std::size_t{chunk} * 4);
+        pcm.clear();
+        for (std::uint32_t i = be32(per_chunk + std::size_t{run} * 12 + 4);
+             i > 0 && sample < samples; --i, ++sample)
+        {
+            const std::uint32_t length = be32(sizes + std::size_t{sample} * 4);
+            if (at > size || length > size - at)
+                return true; // the file was cut here
+            decode(data + at, length, pcm);
+            at += length;
+            // A chunk can be the whole file: hand its audio over as it comes.
+            if (pcm.size() >= kPieceSamples)
+            {
+                if (!sink(pcm))
+                    return true;
+                pcm.clear();
+            }
+        }
+        if (!pcm.empty() && !sink(pcm))
+            break;
+    }
+    return true;
 }
 
 void Mp4Stream::read_sidx(const unsigned char *body, std::size_t size)

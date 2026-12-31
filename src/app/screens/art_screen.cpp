@@ -167,7 +167,8 @@ class ArtScreen final : public Screen
             return index == kSteamGridDb
                        ? "Finds a game's theme on YouTube by name, the way SDH-GameThemeMusic "
                          "does on the Steam Deck."
-                       : "An AT9 file, or MP3, WAV, OGG, FLAC or M4A audio converted online.";
+                       : "An AT9 file, or MP3, WAV, OGG, FLAC or M4A audio, which is converted "
+                         "here.";
         if (index == kSteamGridDb)
             return kind_ == ArtKind::icon
                        ? "Community-made square grids for thousands of games, found by name."
@@ -195,8 +196,8 @@ class ArtScreen final : public Screen
             rows.push_back(
                 {"1  Copy", "Put the audio anywhere under /data, for example with FTP."});
             rows.push_back({"2  Find", "Browse to it in the file picker; only audio is listed."});
-            rows.push_back({"3  Use", "AT9 is used as is; other formats (2 MB at most) are "
-                                      "converted online."});
+            rows.push_back({"3  Use", "AT9 is used as is; of any other format, the first 85 "
+                                      "seconds are converted to ATRAC9."});
         }
         else if (source == kSteamGridDb)
         {
@@ -420,9 +421,8 @@ class ArtScreen final : public Screen
             index == kSteamGridDb
                 ? std::array<const char *, 2>{"Needs internet",
                                               music ? "Searches YouTube" : "Searches by game name"}
-                : std::array<const char *, 2>{music ? "AT9 works offline" : "Works offline",
-                                              music ? "AT9, MP3, WAV, OGG, FLAC"
-                                                    : "PNG, JPEG or BMP"};
+                : std::array<const char *, 2>{"Works offline", music ? "AT9, MP3, WAV, OGG, FLAC"
+                                                                     : "PNG, JPEG or BMP"};
         float x = cell.x + pad;
         const float y = cell.y + cell.h - pad - 36.0f;
         for (int c = 0; c < 2; ++c)

@@ -4,8 +4,8 @@
 //
 // Runs the app's real client code on the build host, with a system-libcurl
 // stand-in for net/http.cpp: search YouTube, download the first
-// result's audio, convert it with the forwarder site, cut it to the format's
-// length and decode it with the app's ATRAC9 decoder.
+// result's audio, convert it with the app's encoder and decode the result with
+// its ATRAC9 decoder.
 //
 //   build: see the comment at the end of this file
 //   run:   music_host "<game name>" [out.at9]
@@ -107,24 +107,6 @@ Response post_json(const std::string &url, const std::string &body, long)
     curl_slist_free_all(headers);
     return r;
 }
-Response post_file(const std::string &url, const std::string &field, const std::string &filename,
-                   const std::vector<unsigned char> &data, long)
-{
-    std::fprintf(stderr, "  POST %s (%s, %zu bytes)\n", url.c_str(), filename.c_str(), data.size());
-    std::vector<unsigned char> body;
-    Sink sink{&body, 0, false};
-    CURL *e = curl_easy_init();
-    curl_easy_setopt(e, CURLOPT_URL, url.c_str());
-    curl_mime *mime = curl_mime_init(e);
-    curl_mimepart *part = curl_mime_addpart(mime);
-    curl_mime_name(part, field.c_str());
-    curl_mime_filename(part, filename.c_str());
-    curl_mime_data(part, reinterpret_cast<const char *>(data.data()), data.size());
-    curl_easy_setopt(e, CURLOPT_MIMEPOST, mime);
-    Response r = perform(e, sink);
-    curl_mime_free(mime);
-    return r;
-}
 } // namespace net
 
 int main(int argc, char **argv)
@@ -173,10 +155,8 @@ int main(int argc, char **argv)
     }
     std::printf("converted: %zu bytes, %.1f s\n", at9.size(),
                 fwd::at9::duration(at9.data(), at9.size()));
-    at9 = fwd::at9::trim(at9, fwd::at9::kMaxMusicSeconds);
     const fwd::at9::Decoded clip = fwd::at9::decode(at9.data(), at9.size());
-    std::printf("trimmed: %zu bytes, %.1f s; decode %s: %zu frames, %d Hz, %d ch\n", at9.size(),
-                fwd::at9::duration(at9.data(), at9.size()), clip.ok() ? "ok" : clip.error.c_str(),
+    std::printf("decode %s: %zu frames, %d Hz, %d ch\n", clip.ok() ? "ok" : clip.error.c_str(),
                 clip.frames, clip.sample_rate, clip.channels);
     if (std::FILE *f = std::fopen(out_path.c_str(), "wb"))
     {
@@ -187,7 +167,8 @@ int main(int argc, char **argv)
     return clip.ok() ? 0 : 1;
 }
 
-// Build (from the repo root; libatrac9 objects as `make test-at9-trim` makes):
-//   clang++ -std=c++20 -O2 -Isrc -I<curl include> tools/music_host.cpp src/net/youtube.cpp \
-//     src/net/at9_convert.cpp src/core/json.cpp src/audio/at9.cpp build/tests/libatrac9/*.o \
-//     -L<curl lib> -lcurl -o build/music_host
+// Build (from the repo root; the C objects are those `make test-at9-convert` makes):
+//   clang++ -std=c++20 -O2 -fsanitize=address -Isrc $(pkg-config --cflags libcurl faad2) \
+//     tools/music_host.cpp src/net/youtube.cpp src/net/at9_convert.cpp src/core/json.cpp \
+//     src/audio/{at9,at9_encode,loudness,music_file,mp4_aac}.cpp build/tests/libatrac9/*.o \
+//     build/tests/decoders/*.o $(pkg-config --libs libcurl faad2) -o build/music_host
