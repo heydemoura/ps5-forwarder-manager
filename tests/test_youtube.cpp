@@ -77,8 +77,9 @@ std::vector<std::string> g_requests;
 std::vector<std::string> g_bodies;
 // The audio file the fake googlevideo serves, by Range; it can fail on demand.
 std::string g_file;
-int g_fail_next = 0;    // this many range requests time out first
-long g_page_status = 0; // when set, answer every range with a page instead
+int g_fail_next = 0;           // this many range requests time out first
+long g_page_status = 0;        // when set, answer every range with a page instead
+std::size_t g_refuse_from = 0; // when set, ranges from this offset on get a 403
 std::vector<std::pair<std::size_t, std::size_t>> g_ranges; // offset, length asked
 std::mutex g_mutex; // get_range runs on several threads at once
 int g_in_flight = 0;
@@ -278,6 +279,17 @@ void test_flow()
     CHECK(stalled.detail.find("0 of ") == 0);
     g_fail_next = 0;
 
+    // What came before YouTube refused the rest is kept, if it is long enough.
+    g_refuse_from = 4 * yt::kChunkBytes; // ~64 s
+    CHECK(yt::download_audio("dh1qqLbuBww", 85.0, 2000000, audio, filename).ok);
+    CHECK(audio.size() == g_refuse_from);
+    CHECK(std::memcmp(audio.data(), g_file.data(), audio.size()) == 0);
+    g_refuse_from = 3 * yt::kChunkBytes; // ~48 s
+    const yt::Result brief = yt::download_audio("dh1qqLbuBww", 85.0, 2000000, audio, filename);
+    CHECK(!brief.ok);
+    CHECK(brief.error == "the audio download failed (HTTP 403)");
+    g_refuse_from = 0;
+
     // A refusal YouTube repeats is reported with its reason.
     g_routes[kPlayerUrl] = {text_response(200, kBotCheck)};
     const yt::Result refused = yt::download_audio("dh1qqLbuBww", 85.0, 2000000, audio, filename);
@@ -346,6 +358,8 @@ Response get_range(const std::string &url, std::size_t offset, std::size_t lengt
     }
     if (g_page_status != 0)
         return text_response(g_page_status, "<!doctype html>" + std::string(2000, ' '));
+    if (g_refuse_from != 0 && offset >= g_refuse_from)
+        return text_response(403, "");
     response.status = 206;
     if (offset < g_file.size())
         response.body.assign(

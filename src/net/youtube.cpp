@@ -157,6 +157,8 @@ void collect_videos(const json::Value &node, std::vector<Video> &out)
 
 // Connections used at once to fetch audio chunks.
 constexpr std::size_t kParallel = 4;
+// The least music worth keeping when YouTube refuses the rest of a file.
+constexpr double kEnoughSeconds = 50.0;
 
 // A chunk at offset arrived: 206, or 200 when the server ignored the Range
 // on the first chunk (the body is then the file from its start).
@@ -453,6 +455,12 @@ Result download_audio(const std::string &video_id, double seconds, std::size_t m
                 chunk.status == 0 ? transport_error(chunk) : "HTTP " + std::to_string(chunk.status);
         else if (offset == 0 && !looks_mp4(chunk.body))
             why = "not audio";
+        // YouTube may refuse (403) everything after a file's first megabyte or
+        // so, about a minute of it: a shorter clip is better than none.
+        if (chunk.status == 403 && format.bitrate > 0 &&
+            static_cast<double>(offset) * 8.0 >=
+                kEnoughSeconds * static_cast<double>(format.bitrate))
+            break;
         if (!why.empty())
             return {false, "the audio download failed (" + why + ")",
                     std::to_string(offset) + " of " + std::to_string(total) + " bytes"};
